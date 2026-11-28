@@ -6,7 +6,7 @@ dsh-go 手机原生插件：本会话费用 / tokens / 输出速度 + MIKU 中�
 
 - 目录：`~/.dsh/dsh-go/plugins/local-token-hud/`
 - 安装：`dsh plugin --profile web add ~/.dsh/dsh-go/plugins/local-token-hud`
-- 主站 `http://mikumc.com:8888`，备用 `http://47.100.106.67:8888`，主站不通自动切
+- 站点 `https://ai.mikumc.com`（旧地址 `mikumc.com:8888`、`47.100.106.67:8888` 已停用）；换域名只改 `lib/mod/miku.js` 的 `BASES` 一行
 
 ## 登录（一次）
 
