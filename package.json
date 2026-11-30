@@ -68,6 +68,6 @@
   },
   "homepage": "https://github.com/Zgt00086/dsh-token-hud#readme",
   "scripts": {
-    "test": "node --test test/gateway.test.mjs"
+    "test": "node --test test/gateway.test.mjs test/billing.test.mjs"
   }
 }
