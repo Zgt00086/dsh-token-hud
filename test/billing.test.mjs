@@ -18,6 +18,8 @@ writeFileSync(join(home, 'profiles/web/cordis.patch.yml'), [
   '        baseURL: https://ai.mikumc.com/v1',
   '      custom-127-0-0-1:',
   '        baseURL: http://127.0.0.1:6868/v1',
+  '      custom-backup:',
+  '        baseURL: https://47.100.106.67/v1',
   '      deepseek:',
   '        baseURL: https://api.deepseek.com/v1',
   '',
@@ -45,6 +47,7 @@ test('网关与未知模型不再串到官方价', async () => {
     header('custom-2', 'GoneModel'), msg(2, base + 600000),
     header('custom-127-0-0-1', 'workbuddy/glm-5.3'), msg(3, base + 1200000),
     header('deepseek', 'deepseek-chat'), msg(4, base + 1800000),
+    header('custom-backup', 'DeepSeek-V4.1-Flash'), msg(5, base + 2400000),
     { type: 'turn/end', data: { turn: 1 } },
   ]
   const sessions = { get: () => ({ snapshotEvents: () => events }) }
@@ -62,7 +65,7 @@ test('网关与未知模型不再串到官方价', async () => {
     // 官方只算 deepseek 那 1M output：谷价 4 → ¥4.00
     assert.equal(official['本会话消耗'], '¥4.00')
     // MIKU 只算在架模型：0.8 → ¥0.80；下架模型不串进来
-    assert.equal(relay['本会话消耗'], '¥0.800')
+    assert.equal(relay['本会话消耗'], '¥1.60')
     // 网关 1M tokens 记积分口径，不产生 CNY
     const gw = Object.fromEntries(d.gwItems.map(([k, v]) => [k, v]))
     assert.equal(gw['本会话网关 tokens'], '1M')
@@ -70,6 +73,8 @@ test('网关与未知模型不再串到官方价', async () => {
     assert.equal(d.modelBreakdown.length, 4)
     const gone = d.modelBreakdown.find((x) => x.title === 'GoneModel')
     assert.match(gone.subtitle, /MIKU · 1M · 未计价/)
+    const flash = d.modelBreakdown.find((x) => x.title === 'DeepSeek-V4.1-Flash')
+    assert.match(flash.subtitle, /MIKU · 2M · ¥1.60/,'备用 IP 的用量要并进 MIKU 同一模型')
     const glm = d.modelBreakdown.find((x) => x.title === 'workbuddy/glm-5.3')
     assert.match(glm.subtitle, /网关 · 1M · 积分见上/)
   } finally {
