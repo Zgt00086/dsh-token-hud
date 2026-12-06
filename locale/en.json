@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Usage & cost",
+    "description": "Shows MIKU relay balance and session cost on the composer stats row, with a click-open panel for official/MIKU cost, account and per-model details; the WorkBuddy gateway is hidden."
+  }
+}

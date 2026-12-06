@@ -1,18 +1,32 @@
 # 用量与费用（本地插件 local-token-hud）
 
-dsh-go 手机原生插件：自部署网关积分（总 / 每账号 / 本轮 / 本会话）+ 本会话费用，官方 DeepSeek 与 MIKU 中转分开记账。
-速度 / 总 tokens / 上下文占用已由 App 原生侧栏显示，本插件不再重复。
+## 分支与分层
+
+- `main`：手机 dsh-go 原版形态，保持不动。
+- `desktop`：桌面 DSH Web 适配版（本分支）。源码按端分层，互不引用：
+  - `lib/core.js`：共享计价 / 会话折叠 / 格式化 / MIKU 账户与模型读数。
+  - `lib/go.js`：手机 dsh-go 条带 + 面板 surface。
+  - `lib/desktop.js`：桌面 composer dock 读数 + `/token-hud` 路由。
+  - `client.js`：桌面浏览器胶囊与详情弹层（唯一接触 DSH Client API 的文件，升级适配只改这里）。
+  - `lib/index.js`：入口，仅装配两端 surface。
+
+dsh-go 手机原生插件 + DSH 桌面/Web 插件：本会话费用，官方 DeepSeek 与 MIKU 中转分开记账。
+桌面端在输入框下方与官方统计同行显示一枚 MIKU 费用胶囊，点击展开与官方同风格的详情弹层（官方/MIKU 费用、账户明细、分模型用量、登录/刷新/退出）。
+**WorkBuddy 自建网关已隐藏**：不读口令、不轮询、不进任何显示面；实现保留在 `lib/mod/gateway.js`，恢复时重新接线即可。
+速度 / 总 tokens / 上下文占用由宿主原生显示，本插件不再重复。
 
 **装在本地目录并用 link 方式安装，pnpm 重装依赖不会覆盖代码。**
 
 - 目录：`~/.dsh/dsh-go/plugins/local-token-hud/`
 - 安装：`dsh plugin --profile web add ~/.dsh/dsh-go/plugins/local-token-hud`
+- 桌面 DSH：插件管理 → 添加插件 → 选择本目录（link 安装），或 `plugin_manager install_bundle` 指向本目录
 - 站点 `https://ai.mikumc.com`（旧地址 `mikumc.com:8888`、`47.100.106.67:8888` 已停用）；换域名只改 `lib/mod/miku.js` 的 `BASES` 一行
 
 ## 登录（一次）
 
-对话详情 / 侧边栏 → **插件** → **用量与费用** → 展开「登录 / 切换账号」→ 填用户名密码 → 登录。
-**密码只用于这次登录请求，不保存**；存下的是 session token（AES-256-GCM，`~/.dsh/dsh-go/private/token-hud/miku-token.bin`，0600）。
+- 桌面：输入框下方 MIKU 胶囊 → 详情弹层 → 「登录 / 切换账号」→ 填用户名密码 → 登录。
+- 手机：对话详情 / 侧边栏 → **插件** → **用量与费用** → 展开「登录 / 切换账号」→ 填用户名密码 → 登录。
+**密码只用于这次登录请求，不保存**；存下的是 session token（AES-256-GCM）。桌面存于 profile 的 `private/token-hud/miku-token.bin`，手机存于 `~/.dsh/dsh-go/private/token-hud/miku-token.bin`（0600）。
 
 ## 面板内容
 
@@ -24,7 +38,7 @@ dsh-go 手机原生插件：自部署网关积分（总 / 每账号 / 本轮 / �
 - 本站模型列表（实时拉 `/api/models`，不预设）+ 倍率与单价
 - 明细：未缓存输入/缓存读取/缓存写入/输出、高峰/空闲 tokens、计费请求、缓存节省
 
-## 网关积分口径
+## 网关积分口径（已隐藏，仅留档）
 
 - 余额：实时读网关 `/api/workbuddy/credits`（只读），总积分＝各账号剩余之和
 - 消耗：后端每账号 `used` 的**正增量**，记在观测时刻上；不自己编单价、不用公开倍率表猜

@@ -4,12 +4,14 @@ import test from 'node:test'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createTestHost } from '/root/.dsh/skills/dsh-go-plugin/kit/lib/testing.js'
+import { createTestHost } from './helpers/dsh-go-host.mjs'
 import { fileURLToPath } from 'node:url'
 
 const home = mkdtempSync(join(tmpdir(), 'hud-bill-'))
 process.env.TOKEN_HUD_HOME = home
 process.env.DSH_HOME = home
+process.env.DSH_PROFILE = 'web'
+delete process.env.DSH_PROFILE_DIR
 mkdirSync(join(home, 'profiles/web'), { recursive: true })
 writeFileSync(join(home, 'profiles/web/cordis.patch.yml'), [
   'llm:',
@@ -66,17 +68,14 @@ test('网关与未知模型不再串到官方价', async () => {
     assert.equal(official['本会话消耗'], '¥4.00')
     // MIKU 只算在架模型：0.8 → ¥0.80；下架模型不串进来
     assert.equal(relay['本会话消耗'], '¥1.60')
-    // 网关 1M tokens 记积分口径，不产生 CNY
-    const gw = Object.fromEntries(d.gwItems.map(([k, v]) => [k, v]))
-    assert.equal(gw['本会话网关 tokens'], '1M')
-    // 分模型明细四家各自一行
-    assert.equal(d.modelBreakdown.length, 4)
+    // 网关隐藏：不进面板明细，也不串进官方/中转价
+    assert.equal(d.gwItems, undefined)
+    assert.equal(d.modelBreakdown.length, 3)
+    assert.equal(d.modelBreakdown.find((x) => x.title === 'workbuddy/glm-5.3'), undefined)
     const gone = d.modelBreakdown.find((x) => x.title === 'GoneModel')
     assert.match(gone.subtitle, /MIKU · 1M · 未计价/)
     const flash = d.modelBreakdown.find((x) => x.title === 'DeepSeek-V4.1-Flash')
     assert.match(flash.subtitle, /MIKU · 2M · ¥1.60/,'备用 IP 的用量要并进 MIKU 同一模型')
-    const glm = d.modelBreakdown.find((x) => x.title === 'workbuddy/glm-5.3')
-    assert.match(glm.subtitle, /网关 · 1M · 积分见上/)
   } finally {
     host.dispose()
   }

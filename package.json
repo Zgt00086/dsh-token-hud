@@ -1,12 +1,25 @@
 {
   "name": "local-token-hud",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "main": "lib/index.js",
   "description": "用量与费用：会话 token/费用/速度 + MIKU 中转与官方 DeepSeek 分开记账",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   },
   "engines": {
@@ -57,8 +70,14 @@
   "license": "MIT",
   "files": [
     "lib/index.js",
+    "lib/core.js",
+    "lib/go.js",
+    "lib/desktop.js",
     "lib/mod/miku.js",
-    "lib/mod/rate.js",
+    "lib/mod/gateway.js",
+    "client.js",
+    "icon.svg",
+    "locale/*.json",
     "cordis.patch.yml",
     "README.md"
   ],
@@ -68,6 +87,6 @@
   },
   "homepage": "https://github.com/Zgt00086/dsh-token-hud#readme",
   "scripts": {
-    "test": "node --test test/gateway.test.mjs test/billing.test.mjs"
+    "test": "node --test test/gateway.test.mjs test/billing.test.mjs test/desktop.test.mjs"
   }
 }
