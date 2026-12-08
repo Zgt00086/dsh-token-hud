@@ -26,8 +26,15 @@ writeFileSync(join(home, 'profiles/web/cordis.patch.yml'), [
 ].join('\n'))
 
 test('网关与未知模型不再串到官方价', async () => {
+  mkdirSync(join(home, 'dsh-go/private/token-hud'), { recursive: true })
+  writeFileSync(join(home, 'dsh-go/private/token-hud/gateway-key.bin'), 'mp-test-6868')
+  writeFileSync(join(home, 'dsh-go/private/token-hud/gateway-key-3425.bin'), 'mp-test-3425')
   globalThis.fetch = async (url) => {
     const u = new URL(url)
+    if (u.host === '127.0.0.1:6868') {
+      return { status: 200, ok: true, async json() { return { observedAt: 1700000000000, results: [{ accountId: 'a', name: '甲', ok: true, remaining: 100, used: 1 }] } } }
+    }
+    if (u.host === '127.0.0.1:3425') return { status: 401, ok: false }
     if (u.pathname === '/api/models') {
       return { status: 200, ok: true, async json() { return { data: { models: [
         { id: 'DeepSeek-V4.1-Flash', displayName: 'DeepSeek-V4.1-Flash', multiplier: 0.2, ourPricing: { offPeak: { inputMiss: 0.2, inputHit: 0.02, output: 0.8 }, peak: { inputMiss: 0.4, inputHit: 0.04, output: 1.6 } } },
@@ -66,9 +73,14 @@ test('网关与未知模型不再串到官方价', async () => {
     assert.equal(official['本会话消耗'], '¥4.00')
     // MIKU 只算在架模型：0.8 → ¥0.80；下架模型不串进来
     assert.equal(relay['本会话消耗'], '¥1.60')
-    // 网关 1M tokens 记积分口径，不产生 CNY
-    const gw = Object.fromEntries(d.gwItems.map(([k, v]) => [k, v]))
-    assert.equal(gw['本会话网关 tokens'], '1M')
+    // 网关 1M tokens 记积分口径，不产生 CNY；只有有数据的 6868 出现，401 的 3425 自动隐藏
+    assert.equal(d.gwSections.length, 1)
+    assert.equal(d.gwSections[0].label, 'All In · 6868 积分')
+    const gw = Object.fromEntries(d.gwSections[0].items.map(([k, v]) => [k, v]))
+    assert.equal(gw['本会话 tokens'], '1M')
+    assert.equal(gw['总积分'], '100.00')
+    const view = await host.view('hud', { sessionId: 's-bill' })
+    assert.equal(view.view.children[0].label, 'All In · 6868 积分')
     // 分模型明细四家各自一行
     assert.equal(d.modelBreakdown.length, 4)
     const gone = d.modelBreakdown.find((x) => x.title === 'GoneModel')
