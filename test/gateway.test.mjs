@@ -87,3 +87,30 @@ test('口令按台存取 round-trip', async () => {
   assert.equal(await readKey(GATEWAYS[1]), 'mp-test-3425')
   assert.equal(await readKey(GATEWAYS[0]), '')
 })
+
+test('回归：读数缺失（remaining=null）不算扣费，余额不清零', () => {
+  const t = createTracker()
+  t.observe({ at: 1000, accounts: [{ id: 'a', used: 0, remaining: 350 }, { id: 'b', used: 0, remaining: 260 }] })
+  // 中间一次读数两个账号都丢了额度信息（used/remaining 全 null）
+  t.observe({ at: 2000, accounts: [{ id: 'a', used: null, remaining: null }, { id: 'b', used: null, remaining: null }] })
+  assert.equal(t.consumedBetween(1000, 2000), 0, '缺失读数不得记成扣费')
+  // 恢复后也不该倒灌
+  t.observe({ at: 3000, accounts: [{ id: 'a', used: 0, remaining: 350 }, { id: 'b', used: 0, remaining: 260 }] })
+  assert.equal(t.consumedBetween(0, 3000), 0)
+  // 真扣费时仍然要记
+  t.observe({ at: 4000, accounts: [{ id: 'a', used: 5, remaining: 345 }, { id: 'b', used: 0, remaining: 260 }] })
+  assert.equal(t.consumedBetween(3000, 4000), 5)
+})
+
+test('回归：billing 链过滤 remaining=null 的账号', async () => {
+  const snap = await readCredits(GATEWAYS[1], 'k', async (url) => {
+    if (url.endsWith('/api/workbuddy/credits') || url.endsWith('/api/allowance/all')) return { ok: false, status: 404 }
+    if (url.endsWith('/api/config')) return { ok: true, async json() { return { providers: [{ id: 'workbuddy-ai', enabled: true }] } } }
+    return { ok: true, async json() { return { accounts: [
+      { accountId: 'good', name: '好', allowance: { unit: 'credits', total: 100, remaining: 80, observedAt: 9 } },
+      { accountId: 'bad', name: '坏' },
+    ] } } }
+  })
+  assert.deepEqual(snap.accounts.map((a) => a.id), ['good'])
+  assert.equal(snap.total, 80)
+})
