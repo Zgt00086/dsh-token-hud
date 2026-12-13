@@ -11,6 +11,11 @@ export function createTestHost({ services = {} } = {}) {
   const ctx = {
     get: (key) => services[key],
     on() {},
+    effect(fn) {
+      const dispose = fn()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
     inject(names, fn) {
       if (!names.every((name) => name === 'dshGo' || name in services)) return
       fn({ ...services, dshGo, get: (key) => services[key] })

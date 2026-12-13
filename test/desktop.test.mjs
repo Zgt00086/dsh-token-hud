@@ -28,8 +28,14 @@ const urls = []
 globalThis.fetch = async (url) => {
   urls.push(String(url))
   const path = new URL(url).pathname
+  if (path === '/api/auth/captcha') {
+    return { status: 200, ok: true, async json() { return { data: { id: 'cap-9', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' } } } }
+  }
   if (path === '/api/auth/login') {
     return { status: 200, ok: true, async json() { return { data: { token: 'tok-desktop-123456' } } } }
+  }
+  if (path === '/api/checkin') {
+    return { status: 200, ok: true, async json() { return { data: { checkedToday: false, eligible: true, rewardMin: 0.1, rewardMax: 0.5, todayReward: 0 } } } }
   }
   if (path === '/api/me') {
     return { status: 200, ok: true, async json() { return { data: {
@@ -94,8 +100,15 @@ test('桌面读数分开计价，且不把网关暴露给 Web UI', async () => {
 
 test('路由注册桌面数据，登录后主条带显示 MIKU 余额', async () => {
   const registered = []
+  const disposers = []
   const host = {
     on() {},
+    effect(fn) {
+      const dispose = fn()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+    dispose() { while (disposers.length) disposers.pop()?.() },
     inject(names, fn) {
       if (names.includes('dshGo')) return
       fn({
@@ -117,10 +130,28 @@ test('路由注册桌面数据，登录后主条带显示 MIKU 余额', async ()
   const login = await callRoute(route.handler, {
     method: 'POST',
     url: '/token-hud/actions/login',
-    async json() { return { username: 'tester', password: 'secret' } },
+    async json() { return { username: 'tester', password: 'secret', captcha_id: 'cap-9', captcha_code: 'AB12' } },
   })
   assert.equal(login.status, 200)
   assert.match(JSON.parse(login.body).toast, /已登录/)
+  const cap = JSON.parse((await callRoute(route.handler, {
+    method: 'POST',
+    url: '/token-hud/actions/captcha',
+    async json() { return {} },
+  })).body)
+  assert.equal(cap.id, 'cap-9')
+  const toggle = JSON.parse((await callRoute(route.handler, {
+    method: 'POST',
+    url: '/token-hud/actions/checkin-toggle',
+    async json() { return { enabled: true } },
+  })).body)
+  assert.equal(toggle.enabled, true)
+  const status = JSON.parse((await callRoute(route.handler, {
+    method: 'POST',
+    url: '/token-hud/actions/checkin-status',
+    async json() { return {} },
+  })).body)
+  assert.equal(status.eligible, true)
   assert.ok(urls.some((url) => url.endsWith('/api/auth/login')))
   assert.ok(!urls.some((url) => url.includes(':6868')))
   const page = JSON.parse((await callRoute(route.handler, {
@@ -129,5 +160,8 @@ test('路由注册桌面数据，登录后主条带显示 MIKU 余额', async ()
   })).body)
   assert.equal(Object.fromEntries(page.data.relayItems)['余额'], '¥12.00')
   assert.match(page.strip, /MIKU ¥12\.00/)
+  assert.equal(page.data.checkin.enabled, true)
+  assert.equal(typeof page.data.loginNotice, 'string')
   assert.doesNotMatch(JSON.stringify(page), /WorkBuddy|网关|gwItems|gateway/)
+  host.dispose()
 })

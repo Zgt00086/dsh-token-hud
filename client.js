@@ -38,6 +38,14 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
 .tkhud-btn:disabled{opacity:.55;cursor:not-allowed}
 .tkhud-primary{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l2)}
 .tkhud-field{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
+.tkhud-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.tkhud-grows{flex:1;min-width:0}
+.tkhud-captcha{height:38px;width:auto;border-radius:6px;display:block;background:#fff}
+.tkhud-switch{width:34px;height:20px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover);position:relative;cursor:pointer;padding:0;flex:none}
+.tkhud-switch.on{background:var(--dsw-alias-label-tertiary)}
+.tkhud-switch:disabled{opacity:.55;cursor:not-allowed}
+.tkhud-knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-specific-menu);transition:left .15s}
+.tkhud-switch.on .tkhud-knob{left:16px}
 .tkhud-input{box-sizing:border-box;width:100%;padding:4px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-input-bg,var(--dsw-alias-interactive-bg-hover));color:var(--dsw-alias-label-primary);font:inherit;outline:0}
 .tkhud-input:focus{border-color:var(--dsw-alias-border-l3)}
 .tkhud-toast{margin-top:8px;color:var(--dsw-alias-label-secondary)}
@@ -64,7 +72,10 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
       const [open, setOpen] = useState(false)
       const [busy, setBusy] = useState('')
       const [toast, setToast] = useState('')
-      const [form, setForm] = useState({ username: '', password: '' })
+      const [form, setForm] = useState({ username: '', password: '', captcha: '' })
+      const [captcha, setCaptcha] = useState(null)
+      const [ckStatus, setCkStatus] = useState(null)
+      const prevCheckinAt = useRef(null)
       const rootRef = useRef(null)
       const panelRef = useRef(null)
       const aliveRef = useRef(true)
@@ -81,8 +92,38 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
         if (aliveRef.current) {
           setPage(value)
           setError('')
+          const last = value?.data?.checkin?.last
+          if (last && prevCheckinAt.current !== null && last.at !== prevCheckinAt.current) {
+            setToast(last.message)
+          }
+          prevCheckinAt.current = last?.at ?? null
         }
       }, [sessionId])
+
+      const post = useCallback(async (action, payload = {}) => {
+        const res = await fetch(`${BASE}/token-hud/actions/${action}?sessionId=${encodeURIComponent(sessionId || '')}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const value = await res.json()
+        if (!res.ok) throw new Error(value?.error || `操作失败 ${res.status}`)
+        return value
+      }, [sessionId])
+
+      const loadCaptcha = useCallback(() => {
+        post('captcha').then(setCaptcha).catch((e) => setToast(String(e.message || e)))
+      }, [post])
+
+      const loadCheckinStatus = useCallback(() => {
+        post('checkin-status').then(setCkStatus).catch((e) => setToast(String(e.message || e)))
+      }, [post])
+
+      useEffect(() => {
+        if (!open) return
+        loadCheckinStatus()
+        if (!page?.data?.loggedIn) loadCaptcha()
+      }, [open, page?.data?.loggedIn, loadCaptcha, loadCheckinStatus])
 
       const refresh = useCallback(() => {
         load().catch((e) => {
@@ -133,13 +174,7 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
       const run = async (action, payload = {}) => {
         setBusy(action)
         try {
-          const res = await fetch(`${BASE}/token-hud/actions/${action}?sessionId=${encodeURIComponent(sessionId || '')}`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload),
-          })
-          const value = await res.json()
-          if (!res.ok) throw new Error(value?.error || `操作失败 ${res.status}`)
+          const value = await post(action, payload)
           if (value?.copy) {
             if (navigator.clipboard?.writeText) {
               await navigator.clipboard.writeText(value.copy)
@@ -151,12 +186,14 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
             setToast(value?.toast || '')
           }
           if (action === 'login') {
-            setForm({ username: '', password: '' })
+            setForm({ username: '', password: '', captcha: '' })
             refresh()
           }
+          if (action === 'checkin' || action === 'checkin-toggle') loadCheckinStatus()
           if (action !== 'copy') refresh()
         } catch (e) {
           setToast(String(e.message || e))
+          if (action === 'login') loadCaptcha()
         } finally {
           setBusy('')
         }
@@ -214,6 +251,30 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
             rows(data?.breakdown),
             h('div', { className: 'tkhud-section' }, 'MIKU 账户'),
             rows(data?.accountItems),
+            h('div', { className: 'tkhud-section' }, '每日签到'),
+            h('div', { className: 'tkhud-row' }, [
+              h('button', {
+                type: 'button', role: 'switch', 'aria-checked': Boolean(data?.checkin?.enabled),
+                className: 'tkhud-switch' + (data?.checkin?.enabled ? ' on' : ''),
+                disabled: busy !== '',
+                title: '自动每日签到',
+                onClick: () => run('checkin-toggle', { enabled: !data?.checkin?.enabled }),
+              }, h('span', { className: 'tkhud-knob' })),
+              h('span', null, '自动每日签到'),
+              h('button', {
+                className: 'tkhud-btn tkhud-primary', type: 'button',
+                disabled: busy !== '' || !data?.loggedIn || !ckStatus || ckStatus.checkedToday || !ckStatus.eligible,
+                onClick: () => run('checkin'),
+              }, ckStatus?.checkedToday ? '已签到' : '立即签到'),
+            ]),
+            h('div', { className: 'tkhud-note' },
+              !data?.loggedIn ? '登录后可签到'
+                : ckStatus?.checkedToday ? `今日已签到 ¥${Number(ckStatus.todayReward).toFixed(4)}`
+                : ckStatus?.eligible ? `签到奖励 ¥${Number(ckStatus.rewardMin).toFixed(2)} ~ ¥${Number(ckStatus.rewardMax).toFixed(2)}`
+                : ckStatus ? '暂不可签到：需近 7 天内单笔充值达 10 元'
+                : '正在读取签到状态…'),
+            data?.checkin?.last ? h('div', { className: 'tkhud-note' },
+              `${data.checkin.last.ok ? '上次自动签到成功' : '上次自动签到失败'}：${data.checkin.last.message}`) : null,
             h('div', { className: 'tkhud-section' }, '本会话分模型'),
             rows((data?.modelBreakdown || []).map((x) => [x.name, `${x.station} · ${x.tokens} · ${x.cost}`])),
             h('div', { className: 'tkhud-section' }, '本站模型单价'),
@@ -222,9 +283,13 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
             h('div', { className: 'tkhud-note' }, '会话 / 本轮为官方 + MIKU 合计；余额为 MIKU 中转余额。'),
             !data?.loggedIn ? [
               h('div', { className: 'tkhud-section', key: 'login-title' }, '登录 / 切换账号'),
+              data?.loginNotice ? h('div', { className: 'tkhud-toast', key: 'notice' }, data.loginNotice) : null,
               h('form', {
                 key: 'login',
-                onSubmit: (e) => { e.preventDefault(); run('login', form) },
+                onSubmit: (e) => {
+                  e.preventDefault()
+                  run('login', { username: form.username, password: form.password, captcha_id: captcha?.id || '', captcha_code: form.captcha })
+                },
               }, [
                 h('label', { className: 'tkhud-field' }, [
                   h('span', null, '用户名'),
@@ -239,6 +304,25 @@ button.tkhud-pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-b
                     className: 'tkhud-input', type: 'password', value: form.password, autoComplete: 'current-password',
                     onChange: (e) => setForm((x) => ({ ...x, password: e.target.value })),
                   }),
+                ]),
+                h('label', { className: 'tkhud-field' }, [
+                  h('span', null, '验证码'),
+                  h('span', { className: 'tkhud-row tkhud-grows' }, [
+                    h('input', {
+                      className: 'tkhud-input tkhud-grows', value: form.captcha, maxLength: 4, autoComplete: 'off',
+                      placeholder: '4 位验证码',
+                      onChange: (e) => setForm((x) => ({ ...x, captcha: e.target.value })),
+                    }),
+                    h('button', {
+                      type: 'button', className: 'tkhud-btn', onClick: loadCaptcha,
+                      title: '刷新验证码', 'aria-label': '刷新验证码',
+                    }, captcha?.svg
+                      ? h('img', {
+                          className: 'tkhud-captcha', alt: '验证码',
+                          src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(captcha.svg),
+                        })
+                      : '取验证码'),
+                  ]),
                 ]),
                 h('button', { className: 'tkhud-btn tkhud-primary', type: 'submit', disabled: busy === 'login' }, '登录'),
               ]),
