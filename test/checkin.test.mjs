@@ -50,7 +50,7 @@ test('login 必须带 captcha_id/captcha_code，captcha 返回 id+svg', async ()
   await assert.rejects(() => client.login('tester', 'secret', 'cap-1', ''), /验证码/)
 })
 
-test('403 不清 token（只标记拒绝），401 才清并留失效提示', async () => {
+test('401/403 都保留 token；401 只标记失效，恢复后可继续读数', async () => {
   await saveToken('tok-keep-123456')
   const client = new MikuClient()
   const acc = loadAccount(client)
@@ -58,11 +58,19 @@ test('403 不清 token（只标记拒绝），401 才清并留失效提示', asy
   await acc.refresh(true)
   assert.equal(await readToken(), 'tok-keep-123456', '403 不应删除 token')
   assert.match(acc.notice(), /403/)
+  assert.equal(acc.isExpired(), false)
   meStatus = 401
   await acc.refresh(true)
-  assert.equal(await readToken(), '', '401 应删除失效 token')
+  assert.equal(await readToken(), 'tok-keep-123456', '401 只标记失效，不应删除 token')
+  assert.equal(acc.get(), null)
+  assert.equal(acc.isExpired(), true)
   assert.match(acc.notice(), /失效/)
   meStatus = 200
+  const recovered = await acc.refresh(true)
+  assert.equal(recovered.username, 'tester')
+  assert.equal(acc.isExpired(), false)
+  assert.equal(acc.notice(), '')
+  assert.equal(await readToken(), 'tok-keep-123456')
 })
 
 test('签到状态归一化与 POST reward；失败保留服务端原话', async () => {

@@ -10,6 +10,8 @@
   - `client.js`：桌面浏览器胶囊与详情弹层（唯一接触 DSH Client API 的文件，升级适配只改这里）。
   - `lib/index.js`：入口，仅装配两端 surface。
 
+当前 `desktop` 为 v1.4.1：声明支持 DSH `0.3.0-alpha.1`–`0.3.x`，`lib/mod/gateway.js` 已同步 `main` 的多网关与缺失读数修正（桌面展示仍隐藏网关）；验证码登录、签到与 `main` 的手机 surface 各自保留，避免破坏桌面手工验证码和本地 toast。
+
 dsh-go 手机原生插件 + DSH 桌面/Web 插件：本会话费用，官方 DeepSeek 与 MIKU 中转分开记账。
 桌面端在输入框下方与官方统计同行显示一枚 MIKU 费用胶囊，点击展开与官方同风格的详情弹层（官方/MIKU 费用、账户明细、分模型用量、登录/刷新/退出）。
 **WorkBuddy 自建网关已隐藏**：不读口令、不轮询、不进任何显示面；实现保留在 `lib/mod/gateway.js`，恢复时重新接线即可。
@@ -28,7 +30,7 @@ dsh-go 手机原生插件 + DSH 桌面/Web 插件：本会话费用，官方 Dee
 - 桌面：输入框下方 MIKU 胶囊 → 详情弹层 → 「登录 / 切换账号」→ 填用户名密码 + 看图回填 4 位验证码 → 登录；登录失败自动换一张验证码。
 - 手机：面板内「刷新验证码」把验证码 SVG 复制到剪贴板，浏览器打开后回填 4 位码再登录。
 **密码只用于这次登录请求，不保存**；存下的是 session token（AES-256-GCM）。桌面存于 profile 的 `private/token-hud/miku-token.bin`，手机存于 `~/.dsh/dsh-go/private/token-hud/miku-token.bin`（0600）。
-401 才清除失效 token 并提示「登录已失效」；403（站点拒绝/风控）保留登录态并提示，不会莫名退登。
+401 只标记失效并提示「登录已失效」，不自动删除 token；瞬时失败恢复后可继续读数。403（站点拒绝/风控）保留登录态并提示。只有主动「退出登录」或重新登录才替换凭据。
 
 ## 每日签到
 
@@ -48,12 +50,12 @@ dsh-go 手机原生插件 + DSH 桌面/Web 插件：本会话费用，官方 Dee
 
 ## 网关积分口径（已隐藏，仅留档）
 
-- 余额：实时读网关 `/api/workbuddy/credits`（只读），总积分＝各账号剩余之和
-- 消耗：后端每账号 `used` 的**正增量**，记在观测时刻上；不自己编单价、不用公开倍率表猜
+- `lib/mod/gateway.js` 已同步 `main`：支持 `All In · 6868` 与 `All In · 3425`，按台独立读数和追踪；桌面端仍不读口令、不轮询、不展示
+- 余额：只读查询；新接口 `providers/billing` 无 `used` 时，扣费才退用 `remaining` 的下降；读数缺失 `null` 不算扣费
+- 消耗：后端每账号 `used`（或 `remaining` 下降）的正增量，记在观测时刻上；不自己编单价、不用公开倍率表猜
 - 网关约 1 分钟刷新一次积分，所以本轮/本会话数字有约 1 分钟滞后；口径含同网关的其他对话
 - 重启引擎后消耗从本次启动重新累计
-- 口令存 `~/.dsh/dsh-go/private/token-hud/gateway-key.bin`（0600），只用于查询请求
-- 网关地址写在 `lib/mod/gateway.js` 的 `BASE`（当前 `http://127.0.0.1:6868`）
+- 口令按台存 `~/.dsh/dsh-go/private/token-hud/gateway-key.bin` / `gateway-key-3425.bin`（0600），只用于查询请求；网关配置见 `lib/mod/gateway.js` 的 `GATEWAYS`
 
 ## 口径（费用）
 
