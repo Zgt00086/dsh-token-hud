@@ -6,11 +6,9 @@ window.__ModuleLoader__.load({
     const { createPortal } = require('react-dom')
     const h = React.createElement
 
-    // 桌面 file:// 页面经 __DSH_TRANSPORT__ 拿 Host origin；浏览器页面用相对路径。
-    const transport = typeof window !== 'undefined' ? window.__DSH_TRANSPORT__ : undefined
-    const BASE = (location.protocol === 'http:' || location.protocol === 'https:')
-      ? ''
-      : String(transport?.streamBaseUrl || '').replace(/\/$/, '')
+    // 始终用相对路径：Web 端同源携带 Cookie；Desktop 的 dsh-app:// 请求由主进程
+    // forwardWebRequest 转发并附加私有会话 Cookie。直连 streamBaseUrl 会绕过转发而 401。
+    const BASE = ''
 
     const CSS = `
 .tkhud-anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}

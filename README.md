@@ -22,7 +22,7 @@ dsh-go 手机原生插件 + DSH 桌面/Web 插件：本会话费用，官方 Dee
 - 目录：`~/.dsh/dsh-go/plugins/local-token-hud/`
 - 安装：`dsh plugin --profile web add ~/.dsh/dsh-go/plugins/local-token-hud`
 - 桌面 DSH：插件管理 → 添加插件 → 选择本目录（link 安装），或 `plugin_manager install_bundle` 指向本目录
-- 站点 `https://ai.mikumc.com`（旧地址 `mikumc.com:8888`、`47.100.106.67:8888` 已停用）；换域名只改 `lib/mod/miku.js` 的 `BASES` 一行
+- 站点主地址 `https://api.mikumc.com`，备用 `https://ai.mikumc.com`（主站网络失败 / 5xx / 429 自动切备用；验证码或密码被拒等 4xx 不换站重试）；换域名只改 `lib/mod/miku.js` 的 `BASES` 一行
 
 ## 登录（一次）
 

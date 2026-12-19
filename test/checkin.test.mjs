@@ -34,7 +34,7 @@ globalThis.fetch = async (url, init = {}) => {
   return json({ data: {} })
 }
 
-const { MikuClient, loadAccount, saveToken, readToken, readState, writeState } = await import('../lib/mod/miku.js')
+const { MikuClient, loadAccount, saveToken, readToken, readState, writeState, BASES } = await import('../lib/mod/miku.js')
 const { runCheckinOnce } = await import('../lib/core.js')
 
 test('login 必须带 captcha_id/captcha_code，captcha 返回 id+svg', async () => {
@@ -105,6 +105,36 @@ test('自动签到：同日只跑一次，成功与失败都落状态', async ()
   const state = await readState()
   assert.equal(state.lastCheckin.ok, false)
   checkinPostStatus = 200
+})
+
+test('新主站 api.mikumc.com 优先，网络失败或 5xx 切到备用 ai.mikumc.com', async () => {
+  assert.deepEqual(BASES, ['https://api.mikumc.com', 'https://ai.mikumc.com'])
+  for (const failure of ['network', 503]) {
+    const seen = []
+    const client = new MikuClient(async (url) => {
+      seen.push(String(url))
+      if (String(url).startsWith('https://api.mikumc.com')) {
+        if (failure === 'network') throw new TypeError('fetch failed')
+        return { status: 503, ok: false, async json() { return { error: { message: '服务暂不可用' } } } }
+      }
+      return { status: 200, ok: true, async json() { return { data: { id: 'cap-backup', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' } } } }
+    })
+    const cap = await client.captcha()
+    assert.equal(cap.id, 'cap-backup', `primary ${failure} should fall back`)
+    assert.match(seen[0], /^https:\/\/api\.mikumc\.com\//)
+    assert.match(seen[1], /^https:\/\/ai\.mikumc\.com\//)
+  }
+})
+
+test('主站 402（验证码/参数拒绝）不切备用，直接返回主站原话', async () => {
+  const seen = []
+  const client = new MikuClient(async (url) => {
+    seen.push(String(url))
+    return { status: 402, ok: false, async json() { return { error: { message: '验证码错误或已过期' } } } }
+  })
+  await assert.rejects(() => client.login('tester', 'secret', 'cap-1', 'AB12'), /验证码错误或已过期/)
+  assert.equal(seen.length, 1)
+  assert.match(seen[0], /^https:\/\/api\.mikumc\.com\//)
 })
 
 test('关闭自动签到时不发起 POST', async () => {
